@@ -1,0 +1,139 @@
+---
+title: "Ambient RNA correction (SoupX) and doublet removal (DoubletFinder)"
+output: html_notebook
+---
+Sample: Col3KI_Ao_B6_M_KI. SoupX correction, quality control, then DoubletFinder.
+```{r}
+library(Seurat)
+library(SoupX)
+library(DoubletFinder)
+```
+ 
+## 1. Load Cell Ranger matrices
+```{r}
+filt.matrix=Read10X("../data/Col3KI_Ao_B6_M_KI/filtered_feature_bc_matrix")
+raw.matrix=Read10X("../data/Col3KI_Ao_B6_M_KI/raw_feature_bc_matrix")
+```
+
+```{r}
+str(raw.matrix)
+str(filt.matrix)
+```
+
+## 2. SoupX 
+```{r}
+srat  <- CreateSeuratObject(counts = filt.matrix)
+soup.channel  <- SoupChannel(raw.matrix, filt.matrix)
+```
+
+```{r}
+# Standard Seurat preprocessing and clustering
+srat=NormalizeData(srat, verbose = F)
+srat=FindVariableFeatures(srat, selection.method = "vst", nfeatures = 2000)
+srat=ScaleData(srat)
+srat=RunPCA(srat, verbose = F)
+srat=RunUMAP(srat, dims = 1:30, verbose = F)
+srat=FindNeighbors(srat, dims = 1:30, verbose = F)
+srat=FindClusters(srat, verbose = F, resolution = 0.1)
+```
+
+```{r}
+meta    <- srat@meta.data
+umap    <- srat@reductions$umap@cell.embeddings
+soup.channel  <- setClusters(soup.channel, setNames(meta$seurat_clusters, rownames(meta)))
+soup.channel  <- setDR(soup.channel, umap)
+soup.channel  <- autoEstCont(soup.channel)
+```
+
+```{r}
+# Genes contributing most to the ambient RNA profile
+head(soup.channel$soupProfile[order(soup.channel$soupProfile$est, decreasing = T), ], n = 50)
+```
+
+```{r}
+# Marker expression before correction
+FeaturePlot(srat, features = c("Malat1", "Dmd", "Myh11", "Acta2"), ncol = 2, min.cutoff = "q5", max.cutoff = "q95", order = T) 
+```
+
+```{r}
+out <- adjustCounts(soup.channel, roundToInt = T) # corrected counts
+```
+
+## 3. Check the new matrix
+```{r}
+dat1 <- CreateSeuratObject(counts = out, project="B6_M_KI", min.cells=3, min.features=200)
+
+dat1[["percent.mt"]] <- PercentageFeatureSet(dat1, pattern="^mt-") 
+
+dat1[["percent.ribo"]] <- PercentageFeatureSet(dat1, pattern = "^Rps|^Rpl") 
+
+VlnPlot(dat1, features=c("nFeature_RNA", "nCount_RNA", "percent.mt", "percent.ribo"), ncol=4)
+```
+
+```{r}
+dat1 <- subset(dat1, subset = nFeature_RNA < 5000 & nCount_RNA < 15000 & percent.mt < 5 & percent.ribo < 3)
+```
+
+```{r}
+# Visualize QC metrics as a violin plot
+VlnPlot(dat1, features = c("nFeature_RNA", "nCount_RNA", "percent.mt", "percent.ribo"), ncol=4)
+```
+
+```{r}
+dat1=NormalizeData(dat1, verbose = F)
+dat1=FindVariableFeatures(dat1, selection.method = "vst", nfeatures = 2000)
+dat1=ScaleData(dat1)
+dat1=RunPCA(dat1, verbose = F)
+dat1=RunUMAP(dat1, dims = 1:30, verbose = F)
+dat1=FindNeighbors(dat1, dims = 1:30, verbose = F)
+dat1=FindClusters(dat1, verbose = T, resolution = 0.1)
+```
+
+```{r}
+# Marker expression after correction
+FeaturePlot(dat1, features = c("Malat1", "Dmd", "Myh11", "Acta2"), ncol = 2, min.cutoff = "q5", max.cutoff = "q95", order = T)
+UMAPPlot(dat1) 
+```
+
+## 4. DoubletFinder: pK identification
+```{r}
+sweep.res.list_dat1 <- paramSweep(dat1, PCs = 1:20, sct = FALSE)
+sweep.stats_dat1 <- summarizeSweep(sweep.res.list_dat1, GT = FALSE)
+bcmvn_dat1 <- find.pK(sweep.stats_dat1)
+```
+
+```{r}
+## Optimal pK: maximum of the mean-variance normalized bimodality coefficient (BCmvn)
+  bcmvn.max <- bcmvn_dat1[which.max(bcmvn_dat1$BCmetric),]
+  optimal.pk <- bcmvn.max$pK
+  optimal.pk <- as.numeric(levels(optimal.pk))[optimal.pk]
+```
+
+## 5. Expected number of doublets, adjusted for homotypic doublets
+```{r}
+# Homotypic Doublet Proportion Estimate
+annotations=dat1@meta.data$seurat_clusters
+homotypic.prop <- modelHomotypic(annotations)           
+nExp_poi <- round(0.12*nrow(dat1@meta.data))
+nExp_poi.adj <- round(nExp_poi*(1-homotypic.prop))
+
+```
+
+## 6. Doublet detection and removal
+```{r}
+dat1 <- doubletFinder(dat1, PCs = 1:20, pN = 0.25, pK = optimal.pk, nExp = nExp_poi.adj, reuse.pANN = NULL, sct = FALSE)
+head(dat1@meta.data)
+```
+
+```{r}
+Idents(dat1)="DF.classifications_0.25_0.005_928"
+table(Idents(dat1))
+UMAPPlot(dat1)
+```
+
+```{r}
+dat1_DF=subset(dat1, idents = "Singlet")   
+save(dat1_DF, file = "dat1_DF.Robj")
+gc()
+table(Idents(dat1_DF))
+```

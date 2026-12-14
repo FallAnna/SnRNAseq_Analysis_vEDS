@@ -1,0 +1,8 @@
+.Rproj.user/
+.Rhistory
+.RData
+*.rds *.html
+*.RData
+*.mtx
+*.mtx.gz
+*.fastq.gz

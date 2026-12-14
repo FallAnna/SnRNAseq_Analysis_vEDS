@@ -1,0 +1,45 @@
+---
+title: "snRNA-seq analysis of the six experimental conditions (supplementary)"
+output: html_notebook
+---
+
+## Supplemental Figure 3A: Dot plot of canonical cell-type markers across VSMC subclusters
+
+```{r}
+library(ggplot2)
+DefaultAssay(data_CML_intà6) <- "RNA"
+
+marqueurs_CML <- c("Acta2", "Cnn1", "Myh11", "Tagln",
+               "Dcn", "Gsn",
+               "Pecam1", "Cdh5", "Cldn5",
+               "Rgs5",
+               "Ptprc", "C1qa",
+               "Msln", "Wt1",
+               "Plp1",
+               "Adipoq", "Plin1", "Ucp1",
+               "Krt5", "Krt14", "Acta1")
+
+# VSMC subclusters at resolution 0.2
+table(data_CML_intà6$seurat_clusters)
+
+dot_clusters <- DotPlot(data_CML_intà6, features = marqueurs_CML, group.by = "seurat_clusters") +
+  theme_classic(base_size = 16) +
+  labs(x = NULL, y = NULL) +
+  theme(
+    axis.text.x  = element_text(size = 16, face = "italic", angle = 60, hjust = 1, vjust = 1),
+    axis.text.y  = element_text(size = 16),
+    axis.title.y = element_text(size = 16),
+    strip.text   = element_text(size = 12, face = "bold"),
+    strip.background = element_blank(),
+    legend.text  = element_text(size = 12),
+    legend.title = element_text(size = 12),
+    panel.spacing = unit(0.4, "lines"),
+    plot.background = element_rect(fill = "white", colour = NA)
+  )
+dot_clusters
+
+ggsave("figures/dotplot_canonical_markers_VSMC_subclusters.png", dot_clusters,
+       width = 16, height = 6, dpi = 300, bg = "white")
+
+```
+

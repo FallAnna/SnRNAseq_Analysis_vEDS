@@ -1,0 +1,136 @@
+---
+title: "Ambient RNA correction (SoupX) and doublet removal (DoubletFinder)"
+output: html_notebook
+---
+Sample: Col3KI_Ao_B6_F_WT
+```{r}
+library(Seurat)
+library(SoupX)
+library(DoubletFinder)
+```
+
+## 1. Load Cell Ranger matrices
+```{r}
+filt8.matrix=Read10X("../data/Col3KI_Ao_B6_F_WT/filtered_feature_bc_matrix/")
+raw8.matrix=Read10X("../data/Col3KI_Ao_B6_F_WT/raw_filtered_bc_matrix/")
+```
+
+```{r}
+str(raw8.matrix)
+str(filt8.matrix)
+```
+
+## 2. SoupX 
+```{r}
+srat8  <- CreateSeuratObject(counts = filt8.matrix)
+soup.channel8  <- SoupChannel(raw8.matrix, filt8.matrix)
+```
+
+```{r}
+# Standard Seurat preprocessing and clustering
+srat8=NormalizeData(srat8, verbose = F)
+srat8=FindVariableFeatures(srat8, selection.method = "vst", nfeatures = 2000)
+srat8=ScaleData(srat8)
+srat8=RunPCA(srat8, verbose = F)
+srat8=RunUMAP(srat8, dims = 1:30, verbose = F)
+srat8=FindNeighbors(srat8, dims = 1:30, verbose = F)
+srat8=FindClusters(srat8, verbose = F, resolution = 0.1)
+```
+
+```{r}
+meta    <- srat8@meta.data
+umap    <- srat8@reductions$umap@cell.embeddings
+soup.channel8  <- setClusters(soup.channel8, setNames(meta$seurat_clusters, rownames(meta)))
+soup.channel8  <- setDR(soup.channel8, umap)
+soup.channel8  <- autoEstCont(soup.channel8)
+```
+
+```{r}
+# Genes contributing most to the ambient RNA profile
+head(soup.channel8$soupProfile[order(soup.channel8$soupProfile$est, decreasing = T), ], n = 50)
+```
+
+```{r}
+# Marker expression before correction
+FeaturePlot(srat8, features = c("Malat1", "Dmd", "Myl6", "Acta2"), ncol = 2, min.cutoff = "q5", max.cutoff = "q95", order = T)
+```
+
+```{r}
+out8 <- adjustCounts(soup.channel8, roundToInt = T)
+```
+
+## 3. Check the new matrix
+```{r}
+dat8 <- CreateSeuratObject(counts = out8, project="B6_F_WT", min.cells=3, min.features=200)
+
+dat8[["percent.mt"]] <- PercentageFeatureSet(dat8, pattern="^mt-") 
+dat8[["percent.ribo"]] <- PercentageFeatureSet(dat8, pattern = "^Rps|^Rpl") 
+
+VlnPlot(dat8, features=c("nFeature_RNA", "nCount_RNA", "percent.mt", "percent.ribo"), ncol=4)
+```
+
+```{r}
+dat8 <- subset(dat8, subset = nFeature_RNA < 4000 & nCount_RNA < 10000 & percent.mt < 5 & percent.ribo < 3)
+```
+
+```{r}
+# Visualize QC metrics as a violin plot
+VlnPlot(dat8, features = c("nFeature_RNA", "nCount_RNA", "percent.mt", "percent.ribo"), ncol=4)
+```
+
+```{r}
+dat8=NormalizeData(dat8, verbose = F)
+dat8=FindVariableFeatures(dat8, selection.method = "vst", nfeatures = 2000)
+dat8=ScaleData(dat8)
+dat8=RunPCA(dat8, verbose = F)
+dat8=RunUMAP(dat8, dims = 1:30, verbose = F)
+dat8=FindNeighbors(dat8, dims = 1:30, verbose = F)
+dat8=FindClusters(dat8, verbose = T, resolution = 0.1)
+```
+
+```{r}
+# Marker expression after correction
+FeaturePlot(dat8, features = c("Malat1", "Dmd", "Myl6", "Acta2"), ncol = 2, min.cutoff = "q5", max.cutoff = "q95", order = T) 
+UMAPPlot(dat8) 
+```
+
+## 4. DoubletFinder: pK identification
+```{r}
+sweep.res.list_dat8 <- paramSweep(dat8, PCs = 1:20, sct = FALSE)
+sweep.stats_dat8 <- summarizeSweep(sweep.res.list_dat8, GT = FALSE)
+bcmvn_dat8 <- find.pK(sweep.stats_dat8)
+```
+
+```{r}
+  bcmvn.max <- bcmvn_dat8[which.max(bcmvn_dat8$BCmetric),]
+  optimal.pk <- bcmvn.max$pK
+  optimal.pk <- as.numeric(levels(optimal.pk))[optimal.pk]
+```
+
+## 5. Expected number of doublets, adjusted for homotypic doublets
+```{r}
+## Homotypic Doublet Proportion Estimate
+annotations=dat8@meta.data$seurat_clusters
+homotypic.prop <- modelHomotypic(annotations)    
+nExp_poi <- round(0.12*nrow(dat8@meta.data))  
+nExp_poi.adj <- round(nExp_poi*(1-homotypic.prop))
+```
+
+## 6. Doublet detection and removal
+```{r}
+dat8 <- doubletFinder(dat8, PCs = 1:20, pN = 0.25, pK = optimal.pk, nExp = nExp_poi.adj, reuse.pANN = NULL, sct = FALSE)
+head(dat8@meta.data)
+```
+
+```{r}
+Idents(dat8)="DF.classifications_0.25_0.26_807"  
+table(Idents(dat8))
+UMAPPlot(dat8)
+```
+
+```{r}
+dat8_DF=subset(dat8, idents = "Singlet")  
+save(dat8_DF, file = "dat8_DF.Robj")
+gc()
+table(Idents(dat8_DF))
+```
