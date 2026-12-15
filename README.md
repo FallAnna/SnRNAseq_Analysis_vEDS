@@ -1,7 +1,11 @@
-# SnRNA-seq Analysis_SDEV
+# snRNA-seq analysis of vascular Ehlers-Danlos syndrome (vEDS)
 
 R code used for the snRNA-seq analysis in the article:
-"Androgens contribute to aortic vulnerability in vascular Ehlers-Danlos syndrome: insights from single-nucleus transcriptomics" (Eric Clauser, Anna Fall, Marie Piollet, Irmine Loisel-Ferreira, Anne Legrand, Charline Guery, Clément Cochain, Brigitte Izac, Antonio Rausell, Xavier Jeunemaitre, Isabelle Jéru; ATVB; 2026).
+
+**Androgens contribute to aortic vulnerability in vascular Ehlers-Danlos syndrome: insights from single-nucleus transcriptomics**
+
+Eric Clauser, Anna Fall, Marie Piollet, Irmine Loisel-Ferreira, Anne Legrand, Charline Guery, Clément Cochain, Brigitte Izac, Antonio Rausell, Xavier Jeunemaitre, Isabelle Jéru.
+*ATVB*, submitted.
 
 ## Scripts
 Run the files in R/ in numerical order (01 to 08).
