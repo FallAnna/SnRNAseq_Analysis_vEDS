@@ -35,3 +35,7 @@ The intermediate `.Robj` files are not included (they are listed in `.gitignore`
 
 Analysis code: **Anna Fall**.
 Corresponding author / contact: **Isabelle Jéru** (isabelle.jeru@aphp.fr).
+
+## License
+
+A license will be added to this repository.
