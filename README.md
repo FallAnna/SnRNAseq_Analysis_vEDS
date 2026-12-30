@@ -8,6 +8,8 @@ Six libraries (one per condition, two pooled descending thoracic aortas each): w
 
 ## Scripts
 
+| Script | Description |
+|---|---|
 | `R/01` to `R/06` | One script per library: ambient RNA correction (SoupX), quality control, and doublet removal (DoubletFinder). Output: one `.Robj` file per library (`dat1_DF.Robj`, `dat2_DF.Robj`, `dat3_DF.Robj`, `dat4_DF.Robj`, `dat7_DF.Robj`, `dat8_DF.Robj`). |
 | `R/07_snRNAseq_integrated_analysis.Rmd` | Integration of the six libraries (Seurat RPCA), clustering and cell type annotation, extraction and re-clustering of vascular smooth muscle cells (VSMCs), differential expression analyses. |
 | `R/08_supplementary_figure.Rmd` | Dot plot of canonical markers across VSMC subclusters (Supplemental Figure 3A). |
